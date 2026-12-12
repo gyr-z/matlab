@@ -96,6 +96,9 @@ legend(distanceAx, '关闭滤波', '启用滤波', 'Location', 'northeast');
 
 calloutOffset = 0.04*(time(end) - time(1));
 distanceSpan = diff(ylim(distanceAx));
+% 越界时刻不直接取采样点，而是在越界点与前一采样点之间按距离线性
+% 插值：crossingFraction 为前一采样点到过零点的距离占比，使标注的
+% 越界时刻不受 0.1 s 采样步长的量化影响。
 firstRawBreach = find(distanceRaw < 0, 1);
 if ~isempty(firstRawBreach) && firstRawBreach > 1
     previousSample = firstRawBreach - 1;
@@ -145,6 +148,8 @@ legend(speedAx, '关闭滤波速度', '启用滤波速度', '关闭滤波位置�
 betaAx = nexttile(tiles);
 stairs(betaAx, time, ones(size(time)), ':', 'Color', rawColor, 'LineWidth', 1.5);
 hold(betaAx, 'on');
+% beta 每个控制周期一个值，比 time 少一个点；末尾补 beta(end) 对齐
+% 长度，同时让最后一级阶梯水平延伸到仿真结束时刻。
 stairs(betaAx, time, [beta beta(end)], 'Color', filteredColor, 'LineWidth', 1.7);
 title(betaAx, '指令缩放（对应图 3、图 5 的 beta 对照）');
 ylabel(betaAx, '\beta');
