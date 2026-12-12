@@ -1,4 +1,4 @@
-# LaTeX build artifacts & temporary outputs
+# LaTeX build artifacts & generated outputs
 *.aux
 *.log
 *.out
@@ -6,6 +6,8 @@
 *.fdb_latexmk
 *.synctex.gz
 *.pdf
+data/*_rows.tex
+rerun/
 
 # Python / OS artifacts
 __pycache__/
