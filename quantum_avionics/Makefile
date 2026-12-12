@@ -1,9 +1,12 @@
 PYTHON ?= python3
 
-.PHONY: replay figures nature-figures check test
+.PHONY: replay extended figures nature-figures check test test-extended
 
 replay:
 	$(PYTHON) -B reproduce/evaluate_coupling.py
+
+extended:
+	$(PYTHON) -B reproduce/evaluate_extended.py
 
 figures:
 	$(PYTHON) -B reproduce/make_assets.py
@@ -14,7 +17,10 @@ nature-figures:
 check:
 	$(PYTHON) -B reproduce/check_draft.py
 
-test:
+test-extended:
+	$(PYTHON) -B -m unittest reproduce/test_extended.py
+
+test: test-extended
 	PYTHONPATH=reproduce $(PYTHON) -B -m unittest \
 		uav_joint_assurance_20261028.test_joint \
 		uav_tase_manuscript_20261028.analysis.test_gate_comparison \

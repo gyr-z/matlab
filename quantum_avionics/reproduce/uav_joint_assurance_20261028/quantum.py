@@ -47,6 +47,46 @@ def literature_bound(n):
     return float((.75 + np.sqrt(2) / 8) ** n)
 
 
+def threshold_coherent_bound(n, k):
+    """Finite-size coherent-attack upper bound for k-error-tolerant BB84 tokens.
+
+    For two independent verifiers each accepting responses with at most k failed
+    positions out of n, lifting the 1-qubit Chernoff-weighted SDP dual witness
+    across tensor powers yields B_{n,k} = exp(-n * D_KL(1 - 2k/n || p*)), where
+    p* = 3/4 + sqrt(2)/8, whenever 1 - 2k/n > p*.
+    """
+    if type(n) is not int or n < 1 or type(k) is not int or k < 0 or k > n:
+        raise ValueError("invalid (n, k)")
+    p_star = 0.75 + math.sqrt(2) / 8
+    if k == 0:
+        return float(p_star ** n)
+    q = 1.0 - 2.0 * k / n
+    if q <= p_star:
+        return 1.0
+    d_kl = q * math.log(q / p_star) + (1.0 - q) * math.log((1.0 - q) / (1.0 - p_star))
+    return float(math.exp(-n * d_kl))
+
+
+def accepts_threshold(bases, bits, challenge, answers, max_errors=0):
+    """Noise-tolerant classical-verification predicate allowing <= max_errors failures.
+
+    Heralded erasures (values outside {0, 1}) are counted as failed positions.
+    """
+    if any(not isinstance(v, (list, tuple)) for v in (bases, bits, challenge, answers)):
+        return False
+    if len({len(bases), len(bits), len(challenge), len(answers)}) != 1 or not bases:
+        return False
+    if any(type(x) is not int or x not in (0, 1) for v in (bases, bits, challenge) for x in v):
+        return False
+    if type(max_errors) is not int or max_errors < 0:
+        return False
+    errors = sum(
+        1 for b, s, c, a in zip(bases, bits, challenge, answers)
+        if type(a) is not int or a not in (0, 1) or (c == b and a != s)
+    )
+    return errors <= max_errors
+
+
 def single_attack(strategy, noise=Noise()):
     """q[i,j] from explicit measurements; not filled from a security bound."""
     q = np.zeros((2, 2))
