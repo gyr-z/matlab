@@ -129,7 +129,8 @@ def verify_threshold_sdp_dual() -> dict:
     checks = []
     max_rel_err = 0.0
     for n, k in ((32, 0), (64, 0), (64, 1), (128, 0), (128, 1), (128, 2),
-                 (256, 0), (256, 3), (256, 4), (512, 6), (512, 8), (512, 10), (512, 12)):
+                 (256, 0), (256, 3), (256, 4), (512, 6), (512, 8), (512, 10),
+                 (512, 12), (1024, 24), (2048, 48)):
         b_cf = threshold_coherent_bound(n, k)
         b_num = numeric_sdp_bound(n, k)
         rel = abs(b_num - b_cf) / max(b_cf, 1e-30)
@@ -241,10 +242,13 @@ def run_nl_and_qber_sweeps(pre) -> dict:
         (512, 10, 0.001, 0.02, "threshold_qber2"),
         (512, 10, 0.001, 0.03, "threshold_qber3"),
         (512, 12, 0.001, 0.03, "threshold_qber3"),
+        (1024, 24, 0.001, 0.03, "threshold_qber3"),
+        (2048, 48, 0.001, 0.03, "threshold_qber3"),
         # Also ell=0.0 pure QBER comparison for QBER=1%, 2%, 3%
         (256, 3, 0.0, 0.01, "pure_qber1"),
         (512, 8, 0.0, 0.02, "pure_qber2"),
-        (512, 10, 0.0, 0.03, "pure_qber3"),
+        (1024, 24, 0.0, 0.03, "pure_qber3"),
+        (2048, 48, 0.0, 0.03, "pure_qber3"),
     ]
     qber_rows = []
     for n, k, ell, qber, group in qber_configs:
@@ -264,7 +268,24 @@ def run_nl_and_qber_sweeps(pre) -> dict:
             **ev,
         })
 
+    # Exact separability constants on the 200,000 paired streams
+    ev_copy = eval_staged_point(pre, 1.0)
+    ev_zero = eval_staged_point(pre, 0.0)
+    separability = {
+        "zero_reach_admission_ratio": ev_copy["state"]["safe_entries"] / ev_copy["fixed525"]["safe_entries"],
+        "gates": {
+            pname: {
+                "a_copy_pct": ev_copy[pname]["safe_pct"],
+                "r_copy_pct": ev_copy[pname]["reach_pct"],
+                "r_no_permit_pct": ev_zero[pname]["reach_pct"],
+                "delta_r_pp": ev_zero[pname]["reach_pct"] - ev_copy[pname]["reach_pct"],
+            }
+            for pname in ("fixed12", "fixed525", "state")
+        },
+    }
+
     return {
+        "separability": separability,
         "erasure_sweep": erasure_rows,
         "qber_threshold_sweep": qber_rows,
     }
@@ -324,9 +345,10 @@ def run_extended_stress(samples) -> dict:
         "fixed525",
         "lookup_nominal",
         "lookup_derated",
+        "lookup_derated_prospective_5m",
         "state_5m",
         "state_prospective_5m",
-        "state_prospective_6p5m",
+        "state_matched_6p5m",
     )
 
     out_rows = []
@@ -388,7 +410,7 @@ def run_extended_stress(samples) -> dict:
             }
 
         for pol in policies:
-            safe = reached = vetoes = 0
+            safe = wait_reaches = veto_reaches = 0
             clearances = []
             for _, vf, age_ms, af, valid_arr in samples:
                 cc = cell_cache[(vf, age_ms, af)]
@@ -398,16 +420,17 @@ def run_extended_stress(samples) -> dict:
                     "fixed525": 5.25,
                     "lookup_nominal": cc["trip_lkp_nom"],
                     "lookup_derated": cc["trip_lkp_der"],
+                    "lookup_derated_prospective_5m": cc["trip_lkp_der"],
                     "state_5m": cc["trip_state"],
                     "state_prospective_5m": cc["trip_state"],
-                    "state_prospective_6p5m": cc["trip_state"],
+                    "state_matched_6p5m": cc["trip_state"],
                 }[pol]
                 early = valid_arr is not None and float(valid_arr) < min(tr, crossing) - 1e-9
 
-                if pol == "state_prospective_5m":
+                if pol in ("lookup_derated_prospective_5m", "state_prospective_5m"):
                     admit_try = early and cc["decl_5m"]
                     entry_ok = cc["ok_5m"]
-                elif pol == "state_prospective_6p5m":
+                elif pol == "state_matched_6p5m":
                     admit_try = early and cc["decl_6p5m"]
                     entry_ok = cc["ok_6p5m"]
                 else:
@@ -418,22 +441,24 @@ def run_extended_stress(samples) -> dict:
                     if entry_ok:
                         safe += 1
                     else:
-                        vetoes += 1
-                        reached += 1
+                        veto_reaches += 1
                 else:
                     clr = cc["clr"](tr)
                     clearances.append(clr)
                     if clr <= 1e-9:
-                        reached += 1
+                        wait_reaches += 1
 
+            pos_clrs = [c for c in clearances if c > 1e-9]
             out_rows.append({
                 "profile": prof.name,
                 "policy": pol,
                 "assigned": len(samples),
                 "safe_entries": safe,
-                "unauthorized_reaches": reached,
-                "effect_veto_reaches": vetoes,
+                "waiting_reaches": wait_reaches,
+                "effect_veto_reaches": veto_reaches,
+                "unauthorized_reaches": wait_reaches + veto_reaches,
                 "min_braking_clearance_m": min(clearances),
+                "smallest_positive_clearance_m": min(pos_clrs) if pos_clrs else None,
             })
 
     # Verify exact match with frozen nominal & combined stress rows from evaluate_coupling.py
@@ -441,10 +466,16 @@ def run_extended_stress(samples) -> dict:
     assert (lookup["nominal", "state_5m"]["safe_entries"], lookup["nominal", "state_5m"]["unauthorized_reaches"]) == (417, 0)
     assert (lookup["bounded_combined_full_bias", "state_5m"]["safe_entries"],
             lookup["bounded_combined_full_bias", "state_5m"]["unauthorized_reaches"]) == (361, 7)
-    assert lookup["bounded_combined_full_bias", "state_prospective_5m"]["unauthorized_reaches"] == 0
-    assert lookup["bounded_combined_full_bias", "state_prospective_6p5m"]["unauthorized_reaches"] == 0
-    assert lookup["actuator_ramp_in_budget", "state_prospective_6p5m"]["unauthorized_reaches"] == 0
-    assert lookup["actuator_unmodeled_ramp", "state_prospective_6p5m"]["unauthorized_reaches"] == 0
+    assert lookup["bounded_combined_full_bias", "lookup_derated"]["waiting_reaches"] == 0
+    assert lookup["bounded_combined_full_bias", "lookup_derated"]["effect_veto_reaches"] == 6
+    assert (lookup["bounded_combined_full_bias", "lookup_derated_prospective_5m"]["safe_entries"],
+            lookup["bounded_combined_full_bias", "lookup_derated_prospective_5m"]["unauthorized_reaches"]) == (200, 0)
+    assert (lookup["bounded_combined_full_bias", "state_prospective_5m"]["safe_entries"],
+            lookup["bounded_combined_full_bias", "state_prospective_5m"]["unauthorized_reaches"]) == (208, 0)
+    assert (lookup["bounded_combined_full_bias", "state_matched_6p5m"]["safe_entries"],
+            lookup["bounded_combined_full_bias", "state_matched_6p5m"]["unauthorized_reaches"]) == (368, 0)
+    assert lookup["actuator_ramp_in_budget", "state_matched_6p5m"]["unauthorized_reaches"] == 0
+    assert lookup["actuator_unmodeled_ramp", "state_matched_6p5m"]["unauthorized_reaches"] == 0
 
     return {"rows": out_rows}
 
@@ -494,11 +525,12 @@ def main():
             f"f12={d['fixed12']['safe_entries']},{d['fixed12']['unauthorized_reaches']} | "
             f"f525={d['fixed525']['safe_entries']},{d['fixed525']['unauthorized_reaches']} | "
             f"lkp_n={d['lookup_nominal']['safe_entries']},{d['lookup_nominal']['unauthorized_reaches']} | "
-            f"lkp_d={d['lookup_derated']['safe_entries']},{d['lookup_derated']['unauthorized_reaches']} | "
-            f"st5={d['state_5m']['safe_entries']},{d['state_5m']['unauthorized_reaches']} | "
+            f"lkp_d={d['lookup_derated']['safe_entries']},{d['lookup_derated']['waiting_reaches']}+{d['lookup_derated']['effect_veto_reaches']} | "
+            f"lkp_pr5={d['lookup_derated_prospective_5m']['safe_entries']},{d['lookup_derated_prospective_5m']['unauthorized_reaches']} | "
+            f"st5={d['state_5m']['safe_entries']},{d['state_5m']['waiting_reaches']}+{d['state_5m']['effect_veto_reaches']} | "
             f"pr5={d['state_prospective_5m']['safe_entries']},{d['state_prospective_5m']['unauthorized_reaches']} | "
-            f"pr6.5={d['state_prospective_6p5m']['safe_entries']},{d['state_prospective_6p5m']['unauthorized_reaches']} "
-            f"(minClr={d['state_prospective_6p5m']['min_braking_clearance_m']:.2f}m)"
+            f"m6.5={d['state_matched_6p5m']['safe_entries']},{d['state_matched_6p5m']['unauthorized_reaches']} "
+            f"(minClr={d['state_matched_6p5m']['min_braking_clearance_m']:.2f}m)"
         )
 
 

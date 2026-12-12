@@ -416,14 +416,14 @@ def build_fig3_tradeoff(edata: dict[str, Any]) -> str:
         lines.append(rf"\filldraw[fill=white, draw=pltSlate, line width=0.75pt] ({x64:.4f},{yy:.4f}) circle (0.066cm);")
     lines.append(rf"\node[anchor=west, align=left, font=\sffamily\fontsize{{6.1}}{{7.1}}\selectfont, text=pltSub] at ({x64+0.15:.4f},{yb(21.5):.4f}) {{Zero-tol. $n=64$\\[-0.5pt](QBER 1--3\%)}};")
 
-    # Fixed 5.25 s baseline across threshold points (~13.7-16.7%)
-    f5_pts = [q1[0], q2[0], q1[1], q2[1], q2[2], q3[1]]
+    # Fixed 5.25 s baseline across threshold points (~13.7-17.1%)
+    f5_pts = sorted([q1[0], q3[0], q2[0], q3[1], q2[1], q3[3]], key=lambda r: r["coherent_bound"])
     f5_path = " -- ".join(f"({xb(r['coherent_bound']):.4f},{yb(r['fixed525']['safe_pct']):.4f})" for r in f5_pts)
     lines.append(rf"\draw[pltBlue, line width=1.0pt, dash pattern=on 2.5pt off 1.5pt] {f5_path};")
     for r in f5_pts:
         xx, yy = xb(r["coherent_bound"]), yb(r["fixed525"]["safe_pct"])
         lines.append(rf"\filldraw[fill=pltBlue, draw=white, line width=0.4pt] ({xx:.4f},{yy-0.072:.4f}) -- ({xx+0.072:.4f},{yy:.4f}) -- ({xx:.4f},{yy+0.072:.4f}) -- ({xx-0.072:.4f},{yy:.4f}) -- cycle;")
-    lines.append(rf"\node[anchor=south west, font=\sffamily\fontsize{{6.4}}{{7.5}}\selectfont, text=pltBlue] at ({xb(2.0e-6):.4f},{yb(18.2):.4f}) {{Fixed 5.25 s (0\% reach)}};")
+    lines.append(rf"\node[anchor=south west, font=\sffamily\fontsize{{6.4}}{{7.5}}\selectfont, text=pltBlue] at ({xb(2.0e-6):.4f},{yb(18.5):.4f}) {{Fixed 5.25 s (0\% reach)}};")
 
     # Threshold recovery curves for State gate (0% reach!)
     p_q1 = " -- ".join(f"({xb(r['coherent_bound']):.4f},{yb(r['state']['safe_pct']):.4f})" for r in q1)
@@ -444,16 +444,27 @@ def build_fig3_tradeoff(edata: dict[str, Any]) -> str:
         lines.append(rf"\filldraw[fill=pltSlate, draw=white, line width=0.45pt] ({xx:.4f},{yy+0.092:.4f}) -- ({xx-0.085:.4f},{yy-0.070:.4f}) -- ({xx+0.085:.4f},{yy-0.070:.4f}) -- cycle;")
 
     # Clean, non-overlapping operating-point labels (n, k)
-    lines.append(rf"\node[anchor=south west, font=\sffamily\fontsize{{6.2}}{{7.2}}\selectfont, text=pltTeal] at ({xb(q1[0]['coherent_bound'])+0.10:.4f},{yb(q1[0]['state']['safe_pct'])+0.15:.4f}) {{(512, 6)}};")
-    lines.append(rf"\draw[pltTeal!70, line width=0.4pt] ({xb(q1[1]['coherent_bound']):.4f},{yb(q1[1]['state']['safe_pct'])+0.10:.4f}) -- ({xb(q1[1]['coherent_bound'])-0.35:.4f},{yb(37.0):.4f});")
-    lines.append(rf"\node[anchor=south east, font=\sffamily\fontsize{{6.2}}{{7.2}}\selectfont, text=pltTeal] at ({xb(q1[1]['coherent_bound'])-0.32:.4f},{yb(37.2):.4f}) {{(256, 3)}};")
+    # 1% QBER (Teal): q1[0]=(512,6), q1[1]=(256,3)
+    lines.append(rf"\node[anchor=north, font=\sffamily\fontsize{{6.2}}{{7.2}}\selectfont, text=pltTeal] at ({xb(q1[0]['coherent_bound']):.4f},{yb(q1[0]['state']['safe_pct'])-0.18:.4f}) {{(512, 6)}};")
+    lines.append(rf"\draw[pltTeal!70, line width=0.4pt] ({xb(q1[1]['coherent_bound'])-0.04:.4f},{yb(q1[1]['state']['safe_pct'])-0.08:.4f}) -- ({xb(q1[1]['coherent_bound'])-0.14:.4f},{yb(26.8):.4f});")
+    lines.append(rf"\node[anchor=east, font=\sffamily\fontsize{{6.2}}{{7.2}}\selectfont, text=pltTeal] at ({xb(q1[1]['coherent_bound'])-0.18:.4f},{yb(26.6):.4f}) {{(256, 3)}};")
 
-    lines.append(rf"\node[anchor=north, font=\sffamily\fontsize{{6.2}}{{7.2}}\selectfont, text=pltBlue] at ({xb(q2[0]['coherent_bound']):.4f},{yb(q2[0]['state']['safe_pct'])-0.17:.4f}) {{(512, 8)}};")
-    lines.append(rf"\draw[pltBlue!70, line width=0.4pt] ({xb(q2[1]['coherent_bound']):.4f},{yb(q2[1]['state']['safe_pct'])+0.10:.4f}) -- ({xb(q2[1]['coherent_bound']):.4f},{yb(38.0):.4f});")
-    lines.append(rf"\node[anchor=south, font=\sffamily\fontsize{{6.2}}{{7.2}}\selectfont, text=pltBlue] at ({xb(q2[1]['coherent_bound']):.4f},{yb(38.4):.4f}) {{(512, 10)}};")
+    # 2% QBER (Blue): q2[0]=(512,8), q2[1]=(512,10)
+    lines.append(rf"\node[anchor=north east, font=\sffamily\fontsize{{6.2}}{{7.2}}\selectfont, text=pltBlue] at ({xb(q2[0]['coherent_bound'])-0.06:.4f},{yb(q2[0]['state']['safe_pct'])-0.16:.4f}) {{(512, 8)}};")
+    lines.append(rf"\draw[pltBlue!70, line width=0.4pt] ({xb(q2[1]['coherent_bound'])+0.04:.4f},{yb(q2[1]['state']['safe_pct'])+0.10:.4f}) -- ({xb(q2[1]['coherent_bound'])+0.34:.4f},{yb(38.4):.4f});")
+    lines.append(rf"\node[anchor=south, font=\sffamily\fontsize{{6.2}}{{7.2}}\selectfont, text=pltBlue] at ({xb(q2[1]['coherent_bound'])+0.36:.4f},{yb(38.8):.4f}) {{(512, 10)}};")
 
-    lines.append(rf"\node[anchor=south, font=\sffamily\fontsize{{6.2}}{{7.2}}\selectfont, text=pltSlate] at ({xb(q3[1]['coherent_bound'])-0.08:.4f},{yb(q3[1]['state']['safe_pct'])+0.18:.4f}) {{(512, 12)}};")
-    lines.append(rf"\node[anchor=north east, font=\sffamily\fontsize{{6.1}}{{7.1}}\selectfont, text=pltSlate] at ({xb(q3[0]['coherent_bound'])-0.14:.4f},{yb(q3[0]['state']['safe_pct'])-0.04:.4f}) {{(512, 10)}};")
+    # 3% QBER (Slate): q3[0]=(2048,48), q3[1]=(1024,24), q3[2]=(512,10), q3[3]=(512,12)
+    lines.append(rf"\draw[pltSlate!70, line width=0.4pt] ({xb(q3[0]['coherent_bound'])+0.03:.4f},{yb(q3[0]['state']['safe_pct'])+0.11:.4f}) -- ({xb(q3[0]['coherent_bound'])+0.35:.4f},{yb(38.8):.4f});")
+    lines.append(rf"\node[anchor=south, font=\sffamily\fontsize{{6.2}}{{7.2}}\selectfont, text=pltSlate] at ({xb(q3[0]['coherent_bound'])+0.42:.4f},{yb(39.2):.4f}) {{(2048, 48)}};")
+
+    lines.append(rf"\draw[pltSlate!70, line width=0.4pt] ({xb(q3[1]['coherent_bound'])-0.04:.4f},{yb(q3[1]['state']['safe_pct'])+0.11:.4f}) -- ({xb(q3[1]['coherent_bound'])-0.48:.4f},{yb(38.6):.4f});")
+    lines.append(rf"\node[anchor=south, font=\sffamily\fontsize{{6.2}}{{7.2}}\selectfont, text=pltSlate] at ({xb(q3[1]['coherent_bound'])-0.54:.4f},{yb(39.0):.4f}) {{(1024, 24)}};")
+
+    lines.append(rf"\draw[pltSlate!70, line width=0.4pt] ({xb(q3[2]['coherent_bound'])-0.05:.4f},{yb(q3[2]['state']['safe_pct'])-0.09:.4f}) -- ({xb(q3[2]['coherent_bound'])-0.16:.4f},{yb(21.8):.4f});")
+    lines.append(rf"\node[anchor=east, font=\sffamily\fontsize{{6.1}}{{7.1}}\selectfont, text=pltSlate] at ({xb(q3[2]['coherent_bound'])-0.20:.4f},{yb(21.6):.4f}) {{(512, 10)}};")
+
+    lines.append(rf"\node[anchor=south, font=\sffamily\fontsize{{6.2}}{{7.2}}\selectfont, text=pltSlate] at ({xb(q3[3]['coherent_bound'])-0.04:.4f},{yb(q3[3]['state']['safe_pct'])+0.18:.4f}) {{(512, 12)}};")
 
     # Clean unboxed legend in completely empty bottom-left space (y = 2..12%, strictly below Fixed 5.25 s!)
     lbx, lby = 11.12, yb(10.0)
