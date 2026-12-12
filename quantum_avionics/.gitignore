@@ -1,0 +1,13 @@
+# LaTeX build artifacts & temporary outputs
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.pdf
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+.DS_Store
